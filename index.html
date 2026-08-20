@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DigiPet Dictation Quiz</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Kanit', sans-serif; }
+        body { 
+            background: #eef2f5; 
+            margin: 0; 
+            padding: 20px; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+        }
+        .card { 
+            background: white; 
+            border-radius: 20px; 
+            padding: 30px; 
+            width: 100%; 
+            max-width: 420px; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1); 
+            text-align: center; 
+        }
+        .header { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            margin-bottom: 15px; 
+        }
+        .badge { 
+            background: #e3f2fd; 
+            color: #1976d2; 
+            padding: 6px 14px; 
+            border-radius: 15px; 
+            font-size: 0.9em; 
+            font-weight: bold; 
+        }
+        .pet { font-size: 80px; margin: 15px 0; }
+        .hint { 
+            background: #f8f9fa; 
+            border: 2px dashed #cfd8dc; 
+            border-radius: 12px; 
+            padding: 15px; 
+            margin-bottom: 20px; 
+            font-size: 1.1em; 
+            color: #455a64; 
+            min-height: 55px; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+        }
+        .input-group { display: flex; gap: 8px; margin-bottom: 15px; }
+        input[type="text"] { 
+            flex: 1; 
+            padding: 12px; 
+            border: 2px solid #b0bec5; 
+            border-radius: 10px; 
+            font-size: 1em; 
+            outline: none; 
+        }
+        input[type="text"]:focus { border-color: #2196f3; }
+        button { 
+            background: #2196f3; 
+            color: white; 
+            border: none; 
+            border-radius: 10px; 
+            padding: 12px 18px; 
+            font-size: 1em; 
+            font-weight: bold; 
+            cursor: pointer; 
+            transition: 0.2s; 
+        }
+        button:hover { opacity: 0.9; }
+        button.mic { background: #e91e63; }
+        button.sound { background: #ff9800; }
+        .feedback { font-size: 1.05em; font-weight: bold; margin-top: 15px; min-height: 30px; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <div class="header">
+            <span id="levelTag" class="badge">🌐 GitHub Pages</span>
+            <button class="sound" onclick="playCurrentWord()">🔊 ฟังเสียง</button>
+        </div>
+
+        <div id="pet" class="pet">🐱</div>
+
+        <div id="hintText" class="hint">⏳ กำลังเชื่อมต่อฐานข้อมูล Google Sheets...</div>
+
+        <div class="input-group">
+            <input type="text" id="answerInput" placeholder="พูดสะกดคำหรือพิมพ์..." autocomplete="off" onkeydown="if(event.key==='Enter') checkAnswer()">
+            <button class="mic" onclick="startMic()" title="กดเพื่ออัดเสียง">🎙️</button>
+            <button onclick="checkAnswer()">ส่ง</button>
+        </div>
+
+        <div id="feedback" class="feedback"></div>
+    </div>
+
+    <script>
+        // ----------------------------------------------------
+        // ⚠️ เปลี่ยนเป็น URL Web App ของ Google Apps Script ของคุณ
+        // ----------------------------------------------------
+        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyP_arLqtZBpIKMzJTwgea8OAd2E5R_PbnImtLdwqdouGpEhhzCKlWzelBiKHVCq2Zj/exec";
+
+        let quizData = [];
+        let currentQuiz = null;
+        let recognition = null;
+
+        window.onload = function() {
+            loadVocabFromGAS();
+            initSpeech();
+        };
+
+        // ดึงข้อมูลศัพท์จาก Google Apps Script หลังบ้าน
+        function loadVocabFromGAS() {
+            fetch(GAS_API_URL + "?action=getVocab")
+                .then(res => res.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        quizData = data;
+                        nextQuestion();
+                    } else {
+                        document.getElementById("hintText").innerText = "❌ ไม่พบข้อมูลศัพท์ในระบบ";
+                    }
+                })
+                .catch(err => {
+                    console.error("Error loading vocab:", err);
+                    document.getElementById("hintText").innerText = "⚠️ ไม่สามารถโหลดข้อมูลได้ (ตรวจสอบ GAS URL)";
+                });
+        }
+
+        // สุ่มโจทย์ข้อถัดไป
+        function nextQuestion() {
+            if (quizData.length === 0) return;
+            currentQuiz = quizData[Math.floor(Math.random() * quizData.length)];
+
+            document.getElementById("answerInput").value = "";
+            document.getElementById("feedback").innerText = "";
+            document.getElementById("pet").innerText = "😸";
+
+            document.getElementById("hintText").innerText = `คำแปล: ${currentQuiz.word_th}`;
+            playCurrentWord();
+        }
+
+        // ตรวจคำตอบ
+        function checkAnswer() {
+            if (!currentQuiz) return;
+
+            const input = document.getElementById("answerInput").value.trim().toLowerCase();
+            const correctAnswer = currentQuiz.word_en.toLowerCase();
+            const feedback = document.getElementById("feedback");
+
+            if (input === correctAnswer) {
+                feedback.style.color = "#4CAF50";
+                feedback.innerText = "✨ ถูกต้อง!";
+                document.getElementById("pet").innerText = "😻";
+                speakText("Correct!");
+                updateScoreToGAS(currentQuiz.row_index, true);
+            } else {
+                feedback.style.color = "#f44336";
+                feedback.innerText = `❌ เฉลย: ${correctAnswer}`;
+                document.getElementById("pet").innerText = "😿";
+                speakText("Try again!");
+                updateScoreToGAS(currentQuiz.row_index, false);
+            }
+
+            setTimeout(nextQuestion, 1500);
+        }
+
+        // อัปเดตคะแนนกลับไปบันทึกใน Google Sheets
+        function updateScoreToGAS(rowIndex, isCorrect) {
+            const url = `${GAS_API_URL}?action=updateScore&rowIndex=${rowIndex}&isCorrect=${isCorrect}`;
+            fetch(url, { mode: 'no-cors' }).catch(err => console.error(err));
+        }
+
+        // ออกเสียงศัพท์
+        function playCurrentWord() {
+            if (currentQuiz) speakText(currentQuiz.word_en);
+        }
+
+        function speakText(text) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'en-US';
+            window.speechSynthesis.speak(u);
+        }
+
+        // ==========================================
+        // WEB SPEECH API (ทำงาน 100% บน GitHub Pages)
+        // ==========================================
+        function initSpeech() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                alert("เบราว์เซอร์นี้ไม่รองรับการจำเสียงพูด กรุณาใช้ Chrome บน PC หรือ Android");
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.lang = 'en-US';
+
+            recognition.onstart = function() {
+                document.getElementById("feedback").style.color = "#2196f3";
+                document.getElementById("feedback").innerText = "🎙️ กำลังฟัง... พูดสะกดคำได้เลยครับ";
+            };
+
+            recognition.onresult = function(event) {
+                let spoken = event.results[0][0].transcript.replace(/\./g, '').replace(/\s+/g, '').toLowerCase();
+                document.getElementById("answerInput").value = spoken;
+                checkAnswer();
+            };
+
+            recognition.onerror = function(event) {
+                document.getElementById("feedback").style.color = "#f44336";
+                document.getElementById("feedback").innerText = "⚠️ ไม่ยินเสียง ลองกดปุ่มไมค์อีกครั้ง";
+            };
+        }
+
+        function startMic() {
+            if (recognition) {
+                window.speechSynthesis.cancel();
+                try { 
+                    recognition.start(); 
+                } catch(e) { 
+                    recognition.stop(); 
+                    setTimeout(() => recognition.start(), 200); 
+                }
+            }
+        }
+    </script>
+</body>
+</html>
